@@ -1,0 +1,55 @@
+# The step a bundle repository's workflow uses to run the `artific` command: install one released
+# version for this runner from the public releases of artific-ai/artific-cli, checked against the
+# release's SHA256SUMS, and run one step of a bundle release with it. A composite action, so it
+# runs inside the caller's job: the caller's checkout, its GitHub environment and that
+# environment's secrets, with nothing passed through a second workflow.
+#
+# Every input reaches its script as an environment variable, never spliced into the script text,
+# so a value is never shell code. Its source is .github/actions/artific in artific-ai/artific-core,
+# where it is tested and linted; the copy at the root of artific-ai/artific-cli is written by that
+# repository's cli-release workflow alone and is never edited by hand.
+name: artific
+description: Install a released artific command, verified against its SHA256SUMS, and run one step of a bundle release.
+
+inputs:
+  version:
+    description: The exact release to install, such as 0.1.0 (the release v0.1.0). There is no "latest".
+    required: true
+  command:
+    description: The step to run -- build, check, try, publish, submit or pull.
+    required: true
+  args:
+    description: Further arguments, split on whitespace and never globbed, such as "--project bundles/desk".
+    required: false
+    default: ""
+  endpoint:
+    description: Core's base URL, passed as ARTIFIC_ENDPOINT. Every step but build needs it.
+    required: false
+    default: ""
+  api-key:
+    description: A key of the publishing organisation holding management, passed as ARTIFIC_API_KEY. Give it from a secret.
+    required: false
+    default: ""
+  repository:
+    description: The public repository whose v<version> releases carry the command.
+    required: false
+    default: artific-ai/artific-cli
+
+runs:
+  using: composite
+  steps:
+    - name: install artific
+      shell: bash
+      env:
+        ARTIFIC_VERSION: ${{ inputs.version }}
+        ARTIFIC_RELEASES: ${{ inputs.repository }}
+      run: bash "$GITHUB_ACTION_PATH/install.sh"
+
+    - name: artific ${{ inputs.command }}
+      shell: bash
+      env:
+        ARTIFIC_COMMAND: ${{ inputs.command }}
+        ARTIFIC_ARGS: ${{ inputs.args }}
+        ARTIFIC_ENDPOINT: ${{ inputs.endpoint }}
+        ARTIFIC_API_KEY: ${{ inputs.api-key }}
+      run: bash "$GITHUB_ACTION_PATH/run.sh"
